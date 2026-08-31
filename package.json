@@ -1,6 +1,6 @@
 {
   "name": "@snowpact/snowcookie",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Minimal, CNIL-friendly cookie-consent for React: one category, accept/refuse, versioned 6-month persistence, styled banner with standalone CSS",
   "author": "Snowpact",
   "license": "MIT",
