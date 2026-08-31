@@ -2,6 +2,8 @@
 
 Minimal, CNIL-friendly cookie-consent for React — one consent category, accept/refuse, re-openable, versioned 6-month persistence. No runtime dependency, no Tailwind: the banner ships its own standalone CSS and inherits your font.
 
+**[Live Demo](https://snowpact.github.io/snowcookie/)**
+
 ## What it does
 
 - Stores the choice (acceptance **and** refusal) in a first-party cookie for **182 days** (~6 months, the CNIL ceiling before re-asking).
