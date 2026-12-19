@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { readConsent, writeConsent } from './consent';
@@ -14,6 +14,9 @@ type SnowCookieContextValue = {
 };
 
 const SnowCookieContext = createContext<SnowCookieContextValue | null>(null);
+
+// Internal: where the choice is stored, for what must read it before the provider's first effect.
+export const ConsentCookieContext = createContext({ cookieName: '', version: 0 });
 
 type SnowCookieProviderProps = {
   version: number;
@@ -58,7 +61,13 @@ export const SnowCookieProvider = ({ version, cookieName, children }: SnowCookie
     reopen
   };
 
-  return <SnowCookieContext.Provider value={value}>{children}</SnowCookieContext.Provider>;
+  const consentCookie = useMemo(() => ({ cookieName, version }), [cookieName, version]);
+
+  return (
+    <ConsentCookieContext.Provider value={consentCookie}>
+      <SnowCookieContext.Provider value={value}>{children}</SnowCookieContext.Provider>
+    </ConsentCookieContext.Provider>
+  );
 };
 
 export const useSnowCookie = (): SnowCookieContextValue => {

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { clearConsent, purgeCookies, SnowCookie, SnowCookieProvider, useSnowCookie } from '@snowpact/snowcookie';
+import { clearConsent, purgeCookies, SnowCookie, SnowCookieProvider, useSnowCookie, useTrackerCleanup } from '@snowpact/snowcookie';
 
 import { CookieJar, DEMO_COOKIE_NAME, ScenarioCard, TrackerGate, TRACKER_PREFIXES } from './components';
 
@@ -34,21 +34,7 @@ const Playground = ({ version, setVersion }: { version: number; setVersion: (v: 
     return () => clearInterval(interval);
   }, []);
 
-  // The full refusal recipe from the README: latch whether a tracker ran this session,
-  // re-purge on every denied visit (trackers rewrite cookies), reload when needed.
-  const wasGranted = useRef(false);
-  useEffect(() => {
-    if (isGranted) wasGranted.current = true;
-  }, [isGranted]);
-
-  useEffect(() => {
-    if (status === 'denied') purgeCookies(TRACKER_PREFIXES);
-  }, [status]);
-
-  const handleRefuse = () => {
-    purgeCookies(TRACKER_PREFIXES);
-    if (wasGranted.current) window.location.reload();
-  };
+  useTrackerCleanup(TRACKER_PREFIXES);
 
   const applyTheme = (nextTheme: (typeof THEMES)[number]) => {
     setTheme(nextTheme);
@@ -167,7 +153,6 @@ const Playground = ({ version, setVersion }: { version: number; setVersion: (v: 
         refuseLabel="Refuse"
         policyHref="https://github.com/snowpact/snowcookie#readme"
         policyLabel="Learn more"
-        onRefuse={handleRefuse}
       />
     </div>
   );
