@@ -2,12 +2,20 @@ import { useContext, useEffect, useRef } from 'react';
 
 import { readConsent } from './consent';
 import type { ConsentStatus } from './consent';
-import { ConsentCookieContext, useSnowCookie } from './react';
+import { ConsentInternalsContext, useSnowCookie } from './react';
 
 const SCRIPT_ID = 'snow-cookie-tag-manager';
 const CONSENT_TYPES = ['analytics_storage', 'ad_storage', 'ad_user_data', 'ad_personalization'];
-// Every tag of a container that is not a built-in Google tag: they ignore Google's consent.
-const NON_GOOGLE_TAGS = ['customScripts', 'sandboxedScripts'];
+// Every class of tag that is not Google's own, listed one by one: blocking a class does not block the wider ones.
+// These tags ignore Google's consent.
+const NON_GOOGLE_TAGS = [
+  'nonGoogleScripts',
+  'nonGooglePixels',
+  'nonGoogleIframes',
+  'customScripts',
+  'customPixels',
+  'sandboxedScripts',
+];
 
 // Cast rather than a global declaration: a consumer may already declare `window.dataLayer` with its own type.
 const getDataLayer = (): unknown[] => {
@@ -69,7 +77,7 @@ export type SnowCookieTagManagerProps = {
 
 export const SnowCookieTagManager = ({ gtmId, mode = 'after-consent', onBeforeStart }: SnowCookieTagManagerProps) => {
   const { status, isGranted } = useSnowCookie();
-  const { cookieName, version } = useContext(ConsentCookieContext);
+  const { cookieName, version } = useContext(ConsentInternalsContext);
   const isConsentMode = mode === 'consent-mode';
 
   const onBeforeStartRef = useRef(onBeforeStart);

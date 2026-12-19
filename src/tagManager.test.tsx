@@ -34,6 +34,10 @@ const getConsents = () =>
     .map(([, kind, types]) => [kind, (types as Record<string, string>).analytics_storage]);
 const getStartIndex = () => getDataLayer().findIndex(item => 'gtm.start' in (item as object));
 const isBlockingOtherTags = () => getDataLayer().some(item => 'gtm.blocklist' in (item as object));
+const getCommands = () =>
+  getDataLayer()
+    .filter(isCommand)
+    .map(item => Array.from(item as ArrayLike<unknown>));
 
 beforeEach(() => {
   document.cookie = `${COOKIE_NAME}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
@@ -82,6 +86,35 @@ describe('SnowCookieTagManager, consent mode', () => {
       ad_user_data: 'denied',
       ad_personalization: 'denied',
     });
+  });
+
+  it("blocks every class of tag that is not Google's own", () => {
+    render(tree({ mode: 'consent-mode' }));
+    expect(getDataLayer()).toContainEqual({
+      'gtm.blocklist': [
+        'nonGoogleScripts',
+        'nonGooglePixels',
+        'nonGoogleIframes',
+        'customScripts',
+        'customPixels',
+        'sandboxedScripts',
+      ],
+    });
+  });
+
+  it('redacts the ad identifiers without consent', () => {
+    render(tree({ mode: 'consent-mode' }));
+    expect(getCommands()).toContainEqual(['set', 'ads_data_redaction', true]);
+  });
+
+  it('gives a stored refusal, the other tags staying blocked', () => {
+    writeConsent(COOKIE_NAME, 1, 'denied');
+    render(tree({ mode: 'consent-mode' }));
+    expect(getConsents()).toEqual([
+      ['default', 'denied'],
+      ['update', 'denied'],
+    ]);
+    expect(isBlockingOtherTags()).toBe(true);
   });
 
   it('gives a stored acceptance before the container starts', () => {

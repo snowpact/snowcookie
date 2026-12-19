@@ -13,13 +13,14 @@ const Cleanup = () => {
   return <button type="button" data-testid="probe-reopen" onClick={reopen} />;
 };
 
-const renderCleanup = () =>
-  render(
-    <SnowCookieProvider version={1} cookieName={COOKIE_NAME}>
-      <Cleanup />
-      <SnowCookie description="d" acceptLabel="a" refuseLabel="r" />
-    </SnowCookieProvider>
-  );
+const tree = (layout = 'a') => (
+  <SnowCookieProvider version={1} cookieName={COOKIE_NAME}>
+    <Cleanup key={layout} />
+    <SnowCookie description="d" acceptLabel="a" refuseLabel="r" />
+  </SnowCookieProvider>
+);
+
+const renderCleanup = () => render(tree());
 
 beforeEach(() => {
   document.cookie = `${COOKIE_NAME}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
@@ -52,6 +53,30 @@ describe('useTrackerCleanup', () => {
     fireEvent.click(await screen.findByTestId('snow-cookie-refuse'));
 
     expect(document.cookie).not.toContain('_ga');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('purges before reloading', async () => {
+    let cookiesAtReload = '';
+    reload.mockImplementation(() => {
+      cookiesAtReload = document.cookie;
+    });
+    writeConsent(COOKIE_NAME, 1, 'granted');
+    renderCleanup();
+    fireEvent.click(screen.getByTestId('probe-reopen'));
+    fireEvent.click(await screen.findByTestId('snow-cookie-refuse'));
+
+    expect(cookiesAtReload).toContain('token=keep-me');
+    expect(cookiesAtReload).not.toContain('_ga');
+  });
+
+  it('still reloads when the component was remounted since the acceptance (page change)', async () => {
+    const { rerender } = renderCleanup();
+    fireEvent.click(await screen.findByTestId('snow-cookie-accept'));
+    fireEvent.click(screen.getByTestId('probe-reopen'));
+    rerender(tree('b'));
+    fireEvent.click(await screen.findByTestId('snow-cookie-refuse'));
+
     expect(reload).toHaveBeenCalledTimes(1);
   });
 

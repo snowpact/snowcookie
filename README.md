@@ -43,7 +43,7 @@ Gate your trackers and mount the banner anywhere below the provider:
 ```tsx
 const { isGranted } = useSnowCookie();
 
-<SnowCookieTagManager gtmId="GTM-XXXX" /> // or your own script: {isGranted && <MyAnalyticsScript />}
+{isGranted && <MyAnalyticsScript />}
 <SnowCookie
   title="Cookies et mesure d'audience"
   description="…"
@@ -53,6 +53,8 @@ const { isGranted } = useSnowCookie();
   policyLabel="En savoir plus"
 />
 ```
+
+For Google Tag Manager, use `<SnowCookieTagManager />` (below) rather than your own gate.
 
 Labels are plain props: i18n stays in the host app, the package hardcodes no user-facing text.
 
@@ -69,17 +71,18 @@ const { reopen } = useSnowCookie();
 <SnowCookieTagManager gtmId="GTM-XXXX" />
 ```
 
-Render it once below the provider. It renders nothing and only loads the container. Without `gtmId` (local, staging), it does nothing. Two modes:
+Render it once below the provider, and load Google (`gtm.js`, `gtag.js`) nowhere else: a container already running on the page would miss the default consent. It renders nothing and only loads the container. Without `gtmId` (local, staging), it does nothing. Two modes:
 
 | `mode` | Before the visitor accepts | After |
 |---|---|---|
 | `after-consent` (default) | nothing is loaded | the container loads |
-| `consent-mode` | the container loads under [Google Consent Mode v2](https://developers.google.com/tag-platform/security/concepts/consent-mode): no cookie, but Google receives cookieless pings | full measurement |
+| `consent-mode` | the container loads under [Google Consent Mode v2](https://developers.google.com/tag-platform/security/concepts/consent-mode): no cookie, but Google receives cookieless pings | full measurement by Google's tags, the others from the next page load |
 
 In `consent-mode`:
 
 - The four consent types (`analytics_storage`, `ad_storage`, `ad_user_data`, `ad_personalization`) are `denied` by default, then updated with the stored choice and with each new one.
-- Every tag that is not a built-in Google tag (custom HTML, community templates: HubSpot, Clarity, Matomo…) is blocked until the visitor accepts, since these tags ignore Google's consent. Tag Manager freezes that list when it starts: after a first acceptance, they run from the next full page load.
+- Everything in the container that is not Google's own is blocked until the visitor accepts, since it ignores Google's consent: third-party tags (LinkedIn, Hotjar…), custom HTML, community templates, and also Custom JavaScript **variables**, which then read `undefined` even in a Google tag.
+- Tag Manager freezes that list when it starts: after a first acceptance, the blocked tags and variables work from the next full page load.
 - Google receives the address of the page, query string included, **without consent**. If your addresses can hold personal data (e-mail, token, position), clean them in `onBeforeStart`, which runs after the default consent and before the container:
 
 ```tsx
@@ -87,12 +90,14 @@ In `consent-mode`:
   gtmId="GTM-XXXX"
   mode="consent-mode"
   onBeforeStart={choice => {
-    if (choice !== 'granted') gtag('set', { page_location: window.location.origin + window.location.pathname });
+    if (choice === 'granted') return;
+    const withoutQuery = (url: string) => url.split(/[?#]/)[0];
+    gtag('set', { page_location: withoutQuery(window.location.href), page_referrer: withoutQuery(document.referrer) });
   }}
 />
 ```
 
-GA4 ignores `page_location` for the page views it sends on client-side navigations.
+GA4 ignores both for the page views it sends on client-side navigations: turn those off without consent if it matters to you. They also stay set after an acceptance on the same page: reset them to `undefined` in `onAccept`.
 
 Google's `consent-mode` pings before consent are a legal choice of yours: the default mode sends nothing.
 
@@ -109,7 +114,7 @@ Two things every consumer needs, learned the hard way:
 useTrackerCleanup(['_ga', '_gid', '_clck', '_clsk', '_pk_']);
 ```
 
-It purges the matching cookies when the visitor refuses and on every later refused visit, and reloads the page when the refusal follows an acceptance. Do not also purge or reload in `onRefuse`.
+It purges the matching cookies when the visitor refuses and on every later refused visit, and reloads the page when the refusal follows an acceptance. Do not also purge or reload in `onRefuse`. Another tab that had accepted keeps its trackers until it is reloaded.
 
 `purgeCookies` is best-effort by design: it expires each matching cookie against the hostname and every parent domain (the only way to delete a `_ga` set on `.example.com`).
 
