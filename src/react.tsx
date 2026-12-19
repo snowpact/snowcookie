@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { readConsent, writeConsent } from './consent';
@@ -15,6 +15,20 @@ type SnowCookieContextValue = {
 
 const SnowCookieContext = createContext<SnowCookieContextValue | null>(null);
 
+type ConsentInternals = {
+  // Where the choice is stored, for what must read it before the provider's first effect.
+  cookieName: string;
+  version: number;
+  // Whether consent was given at any time since the page loaded: trackers may be running.
+  wasGranted: { current: boolean };
+};
+
+export const ConsentInternalsContext = createContext<ConsentInternals>({
+  cookieName: '',
+  version: 0,
+  wasGranted: { current: false }
+});
+
 type SnowCookieProviderProps = {
   version: number;
   cookieName: string;
@@ -24,16 +38,20 @@ type SnowCookieProviderProps = {
 export const SnowCookieProvider = ({ version, cookieName, children }: SnowCookieProviderProps) => {
   const [status, setStatus] = useState<ConsentStatus>('pending');
   const [isInitialized, setIsInitialized] = useState(false);
+  const wasGranted = useRef(false);
 
   // The cookie is only read after mount: server HTML and first client render both see
   // 'pending' (no banner, no tracker), which keeps hydration mismatch-free.
   useEffect(() => {
-    setStatus(readConsent(cookieName, version));
+    const stored = readConsent(cookieName, version);
+    if (stored === 'granted') wasGranted.current = true;
+    setStatus(stored);
     setIsInitialized(true);
   }, [cookieName, version]);
 
   const accept = () => {
     writeConsent(cookieName, version, 'granted');
+    wasGranted.current = true;
     setStatus('granted');
   };
 
@@ -58,7 +76,13 @@ export const SnowCookieProvider = ({ version, cookieName, children }: SnowCookie
     reopen
   };
 
-  return <SnowCookieContext.Provider value={value}>{children}</SnowCookieContext.Provider>;
+  const internals = useMemo(() => ({ cookieName, version, wasGranted }), [cookieName, version]);
+
+  return (
+    <ConsentInternalsContext.Provider value={internals}>
+      <SnowCookieContext.Provider value={value}>{children}</SnowCookieContext.Provider>
+    </ConsentInternalsContext.Provider>
+  );
 };
 
 export const useSnowCookie = (): SnowCookieContextValue => {

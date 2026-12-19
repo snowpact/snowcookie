@@ -51,9 +51,10 @@ const { isGranted } = useSnowCookie();
   refuseLabel="Refuser"
   policyHref="/privacy"
   policyLabel="En savoir plus"
-  onRefuse={handleRefuse}
 />
 ```
+
+For Google Tag Manager, use `<SnowCookieTagManager />` (below) rather than your own gate.
 
 Labels are plain props: i18n stays in the host app, the package hardcodes no user-facing text.
 
@@ -64,6 +65,42 @@ const { reopen } = useSnowCookie();
 <button type="button" onClick={reopen}>Gérer les cookies</button>
 ```
 
+## Google Tag Manager
+
+```tsx
+<SnowCookieTagManager gtmId="GTM-XXXX" />
+```
+
+Render it once below the provider, and load Google (`gtm.js`, `gtag.js`) nowhere else: a container already running on the page would miss the default consent. It renders nothing and only loads the container. Without `gtmId` (local, staging), it does nothing. Two modes:
+
+| `mode` | Before the visitor accepts | After |
+|---|---|---|
+| `after-consent` (default) | nothing is loaded | the container loads |
+| `consent-mode` | the container loads under [Google Consent Mode v2](https://developers.google.com/tag-platform/security/concepts/consent-mode): no cookie, but Google receives cookieless pings | full measurement by Google's tags, the others from the next page load |
+
+In `consent-mode`:
+
+- The four consent types (`analytics_storage`, `ad_storage`, `ad_user_data`, `ad_personalization`) are `denied` by default, then updated with the stored choice and with each new one.
+- Everything in the container that is not Google's own is blocked until the visitor accepts, since it ignores Google's consent: third-party tags (LinkedIn, Hotjar…), custom HTML, community templates, and also Custom JavaScript **variables**, which then read `undefined` even in a Google tag.
+- Tag Manager freezes that list when it starts: after a first acceptance, the blocked tags and variables work from the next full page load.
+- Google receives the address of the page, query string included, **without consent**. If your addresses can hold personal data (e-mail, token, position), clean them in `onBeforeStart`, which runs after the default consent and before the container:
+
+```tsx
+<SnowCookieTagManager
+  gtmId="GTM-XXXX"
+  mode="consent-mode"
+  onBeforeStart={choice => {
+    if (choice === 'granted') return;
+    const withoutQuery = (url: string) => url.split(/[?#]/)[0];
+    gtag('set', { page_location: withoutQuery(window.location.href), page_referrer: withoutQuery(document.referrer) });
+  }}
+/>
+```
+
+GA4 ignores both for the page views it sends on client-side navigations: turn those off without consent if it matters to you. They also stay set after an acceptance on the same page: reset them to `undefined` in `onAccept`.
+
+Google's `consent-mode` pings before consent are a legal choice of yours: the default mode sends nothing.
+
 ## Refusing after trackers already ran (read this)
 
 Two things every consumer needs, learned the hard way:
@@ -71,29 +108,13 @@ Two things every consumer needs, learned the hard way:
 1. **A tracker that already loaded keeps tracking until the page dies.** Unmounting the script tag is not enough — reload the page when a refusal follows an acceptance in the same session.
 2. **Trackers can rewrite their cookies between your click-time purge and the unload** (GA4 does). Re-purge on every visit where the status is `denied`.
 
-The complete recipe:
+`useTrackerCleanup` does both. Call it once, anywhere below the provider:
 
 ```tsx
-const TRACKER_COOKIE_PREFIXES = ['_ga', '_gid', '_clck', '_clsk', '_pk_'];
-
-const { isGranted, status } = useSnowCookie();
-
-// Latch: did a tracker run this session?
-const wasGranted = useRef(false);
-useEffect(() => {
-  if (isGranted) wasGranted.current = true;
-}, [isGranted]);
-
-// Catch cookies rewritten after the click-time purge (GA4 notably).
-useEffect(() => {
-  if (status === 'denied') purgeCookies(TRACKER_COOKIE_PREFIXES);
-}, [status]);
-
-const handleRefuse = () => {
-  purgeCookies(TRACKER_COOKIE_PREFIXES);
-  if (wasGranted.current) window.location.reload();
-};
+useTrackerCleanup(['_ga', '_gid', '_clck', '_clsk', '_pk_']);
 ```
+
+It purges the matching cookies when the visitor refuses and on every later refused visit, and reloads the page when the refusal follows an acceptance. Do not also purge or reload in `onRefuse`. Another tab that had accepted keeps its trackers until it is reloaded.
 
 `purgeCookies` is best-effort by design: it expires each matching cookie against the hostname and every parent domain (the only way to delete a `_ga` set on `.example.com`).
 
@@ -102,6 +123,9 @@ const handleRefuse = () => {
 - `readConsent(cookieName, version)` / `writeConsent(cookieName, version, 'granted' | 'denied')` / `clearConsent(cookieName)` — pure cookie semantics, usable without React.
 - `purgeCookies(prefixes: string[])` — best-effort deletion of tracker cookies by name prefix.
 - `SnowCookieProvider` / `useSnowCookie()` → `{ status, isGranted, isPending, accept, refuse, reopen }`.
+- `useTrackerCleanup(prefixes: string[])` — purges the tracker cookies on refusal, reloads the page when trackers already ran.
+- `<SnowCookieTagManager />` — loads Google Tag Manager according to the choice. Props: `gtmId?`, `mode?` (`'after-consent'` | `'consent-mode'`), `onBeforeStart?(choice)`.
+- `gtag(...args)` — sends a command to Google through the data layer (no-op on the server).
 - `<SnowCookie />` — the banner; renders `null` unless the choice is pending. Props: `description`, `acceptLabel`, `refuseLabel`, `title?`, `policyHref?`, `policyLabel?`, `onAccept?`, `onRefuse?`, `className?`.
 
 ## Theming
