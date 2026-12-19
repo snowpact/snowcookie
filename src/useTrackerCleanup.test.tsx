@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { writeConsent } from './consent';
 import { SnowCookie, SnowCookieProvider, useSnowCookie } from './react';
+import { SnowCookieTagManager } from './tagManager';
 import { useTrackerCleanup } from './useTrackerCleanup';
 
 const COOKIE_NAME = 'test_consent';
@@ -75,6 +76,22 @@ describe('useTrackerCleanup', () => {
     fireEvent.click(await screen.findByTestId('snow-cookie-accept'));
     fireEvent.click(screen.getByTestId('probe-reopen'));
     rerender(tree('b'));
+    fireEvent.click(await screen.findByTestId('snow-cookie-refuse'));
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads when the container started late, on a choice accepted in another tab', async () => {
+    const withContainer = (gtmId?: string) => (
+      <SnowCookieProvider version={1} cookieName={COOKIE_NAME}>
+        <SnowCookieTagManager gtmId={gtmId} mode="consent-mode" />
+        <Cleanup />
+        <SnowCookie description="d" acceptLabel="a" refuseLabel="r" />
+      </SnowCookieProvider>
+    );
+    const { rerender } = render(withContainer());
+    writeConsent(COOKIE_NAME, 1, 'granted');
+    rerender(withContainer('GTM-TEST'));
     fireEvent.click(await screen.findByTestId('snow-cookie-refuse'));
 
     expect(reload).toHaveBeenCalledTimes(1);

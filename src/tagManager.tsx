@@ -77,7 +77,7 @@ export type SnowCookieTagManagerProps = {
 
 export const SnowCookieTagManager = ({ gtmId, mode = 'after-consent', onBeforeStart }: SnowCookieTagManagerProps) => {
   const { status, isGranted } = useSnowCookie();
-  const { cookieName, version } = useContext(ConsentInternalsContext);
+  const { cookieName, version, wasGranted } = useContext(ConsentInternalsContext);
   const isConsentMode = mode === 'consent-mode';
 
   const onBeforeStartRef = useRef(onBeforeStart);
@@ -90,10 +90,14 @@ export const SnowCookieTagManager = ({ gtmId, mode = 'after-consent', onBeforeSt
     if (!gtmId || !isConsentMode || isTagManagerStarted()) return;
     const choice = readConsent(cookieName, version);
     sentChoice.current = choice;
+    // Accepted in another tab since the provider read the cookie: a refusal here must reload the page too.
+    if (choice === 'granted') {
+      wasGranted.current = true;
+    }
     stateInitialConsent(choice);
     onBeforeStartRef.current?.(choice);
     startTagManager(gtmId);
-  }, [gtmId, isConsentMode, cookieName, version]);
+  }, [gtmId, isConsentMode, cookieName, version, wasGranted]);
 
   // A reopened banner ("pending") keeps the previous choice until a new one is made.
   useEffect(() => {
